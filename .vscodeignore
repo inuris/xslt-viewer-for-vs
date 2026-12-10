@@ -12,7 +12,10 @@ out/**/*.map
 # dev/test
 test/**
 .cursor/**
-# keep packaged docs + icon
+.claude/**
+.github/**
+context/**
+# repo-only docs and scripts (not packaged)
 AI_CONTEXT.md
 install.bat
 publish-app.bat

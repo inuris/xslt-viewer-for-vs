@@ -2,6 +2,15 @@
 
 All notable changes to this extension will be documented in this file.
 
+## Unreleased
+
+### Fixed
+- **Preview**: Large previews with Vietnamese or other non-ASCII text no longer show broken characters.
+
+### Changed
+- **Publishing**: New versions are published to the VS Code Marketplace and Open VSX automatically.
+- **Extension package**: Repository-only files are no longer included in the installed extension.
+
 ## 2.3.0
 
 ### Changed

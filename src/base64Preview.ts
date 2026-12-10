@@ -6,13 +6,12 @@
  */
 
 import * as vscode from 'vscode';
-import { handleSaveImage } from './images';
-
-const BASE64_IMAGE_REGEX = /data:image\/(?:png|jpg|jpeg|gif|svg\+xml|webp);base64,([^"'\)\s]+)/g;
+import { handleSaveImage, BASE64_IMAGE_REGEX } from './images';
 
 // Store hover data by lightweight id so we don't embed huge base64 payloads into command links.
 const hoverImageStore = new Map<string, Base64Match>();
 let hoverImageCounter = 0;
+const HOVER_IMAGE_STORE_MAX = 20;
 
 interface Base64Match {
     range: vscode.Range;
@@ -131,8 +130,14 @@ export function registerBase64Preview(context: vscode.ExtensionContext): void {
 
                 const id = String(hoverImageCounter++);
                 hoverImageStore.set(id, hit);
+                // Keep only the newest entries: each one holds a full base64 payload, and
+                // links in hovers that are long gone are never clicked again.
+                while (hoverImageStore.size > HOVER_IMAGE_STORE_MAX) {
+                    hoverImageStore.delete(hoverImageStore.keys().next().value as string);
+                }
                 const md = new vscode.MarkdownString();
-                md.isTrusted = true;
+                // Only the two hover-link commands may run from this hover.
+                md.isTrusted = { enabledCommands: ['xslt-viewer.saveEmbeddedImageFromHover', 'xslt-viewer.copyEmbeddedImageBase64'] };
                 // Allow raw <img> HTML so we can constrain thumbnail size
                 (md as any).supportHtml = true;
                 md.appendMarkdown(`**📷 Embedded image** · ${hit.mime} · ${hit.sizeKB} KB`);

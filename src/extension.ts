@@ -3,14 +3,17 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { runPythonTransformation, instrumentXslt } from './transformation';
-import { scanImages, handleSaveImage, applyReplaceImage, handleJumpToImage, type ImageInfo } from './images';
+import { scanImages, handleJumpToImage } from './images';
 import { pickWorkspaceFile, updateXmlStylesheetLink } from './filePicker';
 import { findAndJump } from './navigation';
-import { getWebviewShell, getEditImagePanelHtml, wrapForIframe } from './webview';
+import { getWebviewShell } from './webviewShell';
+import { openEditImagePanel } from './editImageController';
+import { wrapForIframe } from './previewIframe';
 import { formatXml } from './formatter';
 import { checkDependencies, showSetupForced } from './setup';
 import { registerBase64Preview } from './base64Preview';
 import { applyInlineStyleEdit } from './styleEdit';
+import { registerSnippetsCommand } from './snippets';
 
 // ─── Transformation error helpers ────────────────────────────────────────────
 
@@ -47,52 +50,6 @@ function injectPrintOnLoad(html: string): string {
     return html + injection;
 }
 
-// ─── XSLT Snippets (Markdown .md file) ───────────────────────────────────────
-
-interface XsltSnippetEntry {
-    label: string;
-    detail?: string;
-    body: string;
-}
-
-/** Parse Markdown snippet file: ## Label, optional detail, then ```xml or ```xsl code block. Body gets syntax highlighting in the IDE. */
-function parseSnippetMd(raw: string): XsltSnippetEntry[] {
-    const out: XsltSnippetEntry[] = [];
-    const re = /^##\s+(.+)$\r?\n([\s\S]*?)^```(?:xml|xsl)?\s*\r?\n([\s\S]*?)^```/gm;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(raw)) !== null) {
-        const label = m[1].trim();
-        const detailBlock = m[2].trim();
-        const detail = detailBlock.split(/\r?\n/)[0]?.trim() || undefined;
-        const body = m[3].replace(/\r\n/g, '\n').trimEnd();
-        if (label) out.push({ label, detail, body });
-    }
-    return out;
-}
-
-function loadXsltSnippets(context: vscode.ExtensionContext): XsltSnippetEntry[] {
-    const config = vscode.workspace.getConfiguration('xslt-viewer');
-    const customPath = config.get<string>('snippetsFile')?.trim();
-    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
-
-    let filePath: string;
-    if (customPath) {
-        filePath = path.isAbsolute(customPath) ? customPath : path.join(workspaceRoot, customPath);
-        if (!path.extname(filePath)) filePath = filePath + '.md';
-    } else {
-        filePath = path.join(context.extensionPath, 'resources', 'snippets', 'xslt-snippets.md');
-    }
-
-    try {
-        if (!fs.existsSync(filePath)) return [];
-        const raw = fs.readFileSync(filePath, 'utf-8');
-        return parseSnippetMd(raw);
-    } catch (e) {
-        console.warn('XSLT Viewer: failed to load snippets from', filePath, e);
-        return [];
-    }
-}
-
 // ─── Transformation error helpers ────────────────────────────────────────────
 
 /** Error page rendered in the preview iframe when Python/lxml is the root cause. */
@@ -126,53 +83,9 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('xslt-viewer.showSetup', () => showSetupForced(context))
     );
 
-    context.subscriptions.push(
-        vscode.commands.registerCommand('xslt-viewer.showSnippets', async () => {
-            const editor = vscode.window.activeTextEditor;
-            if (!editor) {
-                vscode.window.showInformationMessage('No active editor to insert a snippet into.');
-                return;
-            }
-
-            const languageId = editor.document.languageId;
-            if (languageId !== 'xsl' && languageId !== 'xml') {
-                vscode.window.showInformationMessage('XSLT snippets are only available in XML / XSLT files.');
-                return;
-            }
-
-            const snippets = loadXsltSnippets(context);
-            if (snippets.length === 0) {
-                vscode.window.showWarningMessage(
-                    'No XSLT snippets found. Edit resources/snippets/xslt-snippets.md or set xslt-viewer.snippetsFile.'
-                );
-                return;
-            }
-
-            const items: vscode.QuickPickItem[] = snippets.map(s => ({
-                label: s.label,
-                detail: s.detail ?? '',
-            }));
-
-            const picked = await vscode.window.showQuickPick(items, {
-                placeHolder: 'Select an XSLT snippet to insert',
-                matchOnDetail: true,
-            });
-            if (!picked) return;
-
-            const snippet = snippets.find(s => s.label === picked.label);
-            if (!snippet?.body) return;
-
-            await editor.edit(editBuilder => {
-                for (const sel of editor.selections) {
-                    editBuilder.insert(sel.active, snippet.body);
-                }
-            });
-        })
-    );
+    registerSnippetsCommand(context);
 
     let currentPanel: vscode.WebviewPanel | undefined = undefined;
-    let editPanel: vscode.WebviewPanel | undefined = undefined;
-    let editPendingInit: { range: ImageInfo['range']; currentImageDataUri: string } | null = null;
     let activeXml: vscode.TextDocument | undefined;
     let activeXslt: vscode.TextDocument | undefined;
     let updateTimeout: NodeJS.Timeout | undefined;
@@ -402,86 +315,14 @@ export function activate(context: vscode.ExtensionContext) {
                         vscode.commands.executeCommand('xslt-viewer.exportPdfPrint');
                         break;
                     case 'editImage':
-                        editPendingInit = {
-                            range: message.range,
-                            currentImageDataUri: message.fullMatch || '',
-                        };
-                        if (!editPanel) {
-                            editPanel = vscode.window.createWebviewPanel(
-                                'xsltEditImage',
-                                'Edit Image',
-                                vscode.ViewColumn.One,
-                                { enableScripts: true }
-                            );
-                            editPanel.iconPath = {
-                                light: vscode.Uri.joinPath(context.extensionUri, 'resources', 'icons', 'edit-image-light.svg'),
-                                dark: vscode.Uri.joinPath(context.extensionUri, 'resources', 'icons', 'edit-image-dark.svg'),
-                            };
-                            editPanel.onDidDispose(() => {
-                                if (currentPanel) {
-                                    currentPanel.webview.postMessage({ command: 'previewResetImage' });
-                                }
-                                editPanel = undefined;
-                                editPendingInit = null;
-                            }, null, context.subscriptions);
-                            editPanel.webview.onDidReceiveMessage(async (msg: { command: string; dataUri?: string; oldDataUri?: string; range?: ImageInfo['range']; base64?: string; mime?: string }) => {
-                                if (!editPanel) return;
-                                if (msg.command === 'editImageReady' && editPendingInit) {
-                                    editPanel.webview.postMessage({
-                                        command: 'init',
-                                        range: editPendingInit.range,
-                                        currentImageDataUri: editPendingInit.currentImageDataUri,
-                                    });
-                                    editPendingInit = null;
-                                }
-                                if (msg.command === 'editImagePickFile') {
-                                    const uris = await vscode.window.showOpenDialog({
-                                        filters: { Images: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'] },
-                                    });
-                                    if (uris?.[0]) {
-                                        const buf = fs.readFileSync(uris[0].fsPath);
-                                        const b64 = buf.toString('base64');
-                                        const ext = path.extname(uris[0].fsPath).toLowerCase();
-                                        const mime = ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.gif' ? 'image/gif' : ext === '.svg' ? 'image/svg+xml' : ext === '.webp' ? 'image/webp' : 'image/png';
-                                        editPanel.webview.postMessage({
-                                            command: 'editImageFileData',
-                                            dataUri: `data:${mime};base64,${b64}`,
-                                        });
-                                    }
-                                }
-                                if (msg.command === 'editImageSave' && msg.base64 && msg.mime) {
-                                    await handleSaveImage(msg.base64, msg.mime);
-                                }
-                                if (msg.command === 'editImagePreview' && msg.dataUri && msg.oldDataUri && currentPanel) {
-                                    currentPanel.webview.postMessage({
-                                        command: 'previewReplaceImage',
-                                        oldDataUri: msg.oldDataUri,
-                                        previewDataUri: msg.dataUri,
-                                    });
-                                }
-                                if (msg.command === 'editImagePreviewReset' && currentPanel) {
-                                    currentPanel.webview.postMessage({ command: 'previewResetImage' });
-                                }
-                                if (msg.command === 'editImageApply' && msg.range && msg.dataUri) {
-                                    await applyReplaceImage(msg.range, msg.dataUri);
-                                    editPanel.dispose();
-                                    if (currentPanel && activeXml && activeXslt) runUpdate();
-                                }
-                                if (msg.command === 'editImageDelete' && msg.range) {
-                                    await applyReplaceImage(msg.range, '');
-                                    editPanel.dispose();
-                                    if (currentPanel && activeXml && activeXslt) runUpdate();
-                                }
-                                if (msg.command === 'editImageCancel') {
-                                    if (currentPanel) {
-                                        currentPanel.webview.postMessage({ command: 'previewResetImage' });
-                                    }
-                                    editPanel.dispose();
-                                }
-                            }, undefined, context.subscriptions);
-                        }
-                        editPanel.webview.html = getEditImagePanelHtml(Date.now());
-                        editPanel.reveal(vscode.ViewColumn.One);
+                        openEditImagePanel(
+                            context,
+                            { range: message.range, currentImageDataUri: message.fullMatch || '' },
+                            {
+                                getPreviewPanel: () => currentPanel,
+                                refreshPreview: () => { if (currentPanel && activeXml && activeXslt) runUpdate(); },
+                            }
+                        );
                         break;
                     case 'jumpToImage':
                         await handleJumpToImage(message.range);

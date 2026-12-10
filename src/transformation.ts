@@ -20,8 +20,12 @@ export function runPythonTransformation(
         let stdout = '';
         let stderr = '';
 
-        proc.stdout.on('data', d => (stdout += d.toString()));
-        proc.stderr.on('data', d => (stderr += d.toString()));
+        // Decode as a stream: calling toString() on each chunk breaks multi-byte UTF-8
+        // characters (e.g. Vietnamese text) that are split across chunk boundaries.
+        proc.stdout.setEncoding('utf8');
+        proc.stderr.setEncoding('utf8');
+        proc.stdout.on('data', (d: string) => (stdout += d));
+        proc.stderr.on('data', (d: string) => (stderr += d));
 
         proc.on('close', code => {
             if (code !== 0) reject(new Error(stderr || stdout));
@@ -33,6 +37,14 @@ export function runPythonTransformation(
         proc.stdin.end();
     });
 }
+
+/**
+ * Literal output tag-start matcher shared by instrumentXslt and styleEdit.ts (same skip set:
+ * comments, CDATA, closing tags, xsl: elements, processing instructions/doctype), so the line
+ * numbers both compute match the data-source-line values in the preview. Always clone it with
+ * `new RegExp(XSLT_OUTPUT_TAG_PATTERN.source, 'g')` before use (it is stateful with /g).
+ */
+export const XSLT_OUTPUT_TAG_PATTERN = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<((?!\/|xsl:|[?!])[a-zA-Z0-9_:-]+)([^>]*)>/g;
 
 /**
  * Inject data-source-line attributes into output elements for click-to-jump.
@@ -47,7 +59,7 @@ export function runPythonTransformation(
  * original XSLT file was perfectly valid.
  */
 export function instrumentXslt(xsltContent: string): string {
-    const pattern = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<((?!\/|xsl:|[?!])[a-zA-Z0-9_:-]+)([^>]*)>/g;
+    const pattern = new RegExp(XSLT_OUTPUT_TAG_PATTERN.source, 'g');
     let result = '';
     let lastIndex = 0;
     let line = 1;
