@@ -1,18 +1,11 @@
 import * as vscode from 'vscode';
+import { XSLT_OUTPUT_TAG_PATTERN as TAG_PATTERN } from './transformation';
 
 /**
  * Locate and patch a literal output tag's inline `style` (width/height/font-weight) in
  * the XSLT source, driven by the preview's `data-source-line` (see transformation.ts ->
  * instrumentXslt). Used by the Preview Pane's W/H edge-drag and Bold toggle (webview.ts).
  */
-
-/**
- * Tag-start matcher — MUST mirror instrumentXslt's regex exactly (same skip set:
- * comments, CDATA, closing tags, xsl: elements, processing instructions/doctype)
- * so the line numbers this module computes line up 1:1 with the data-source-line
- * values instrumentXslt burned into the preview HTML.
- */
-const TAG_PATTERN = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<((?!\/|xsl:|[?!])[a-zA-Z0-9_:-]+)([^>]*)>/g;
 
 interface TagMatch {
     /** Offset of the tag's opening '<'. */

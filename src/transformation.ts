@@ -35,6 +35,14 @@ export function runPythonTransformation(
 }
 
 /**
+ * Literal output tag-start matcher shared by instrumentXslt and styleEdit.ts (same skip set:
+ * comments, CDATA, closing tags, xsl: elements, processing instructions/doctype), so the line
+ * numbers both compute match the data-source-line values in the preview. Always clone it with
+ * `new RegExp(XSLT_OUTPUT_TAG_PATTERN.source, 'g')` before use (it is stateful with /g).
+ */
+export const XSLT_OUTPUT_TAG_PATTERN = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<((?!\/|xsl:|[?!])[a-zA-Z0-9_:-]+)([^>]*)>/g;
+
+/**
  * Inject data-source-line attributes into output elements for click-to-jump.
  *
  * IMPORTANT: this scans the whole document (not line-by-line) and explicitly
@@ -47,7 +55,7 @@ export function runPythonTransformation(
  * original XSLT file was perfectly valid.
  */
 export function instrumentXslt(xsltContent: string): string {
-    const pattern = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<((?!\/|xsl:|[?!])[a-zA-Z0-9_:-]+)([^>]*)>/g;
+    const pattern = new RegExp(XSLT_OUTPUT_TAG_PATTERN.source, 'g');
     let result = '';
     let lastIndex = 0;
     let line = 1;
