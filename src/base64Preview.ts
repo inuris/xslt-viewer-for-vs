@@ -136,7 +136,8 @@ export function registerBase64Preview(context: vscode.ExtensionContext): void {
                     hoverImageStore.delete(hoverImageStore.keys().next().value as string);
                 }
                 const md = new vscode.MarkdownString();
-                md.isTrusted = true;
+                // Only the two hover-link commands may run from this hover.
+                md.isTrusted = { enabledCommands: ['xslt-viewer.saveEmbeddedImageFromHover', 'xslt-viewer.copyEmbeddedImageBase64'] };
                 // Allow raw <img> HTML so we can constrain thumbnail size
                 (md as any).supportHtml = true;
                 md.appendMarkdown(`**📷 Embedded image** · ${hit.mime} · ${hit.sizeKB} KB`);
