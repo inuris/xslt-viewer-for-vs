@@ -56,6 +56,7 @@ A second, independent flow is the **document formatter** (`formatter.ts`): a pur
 | `src/editImagePanel.ts` | `getEditImagePanelHtml()`: the tabbed Crop & Resize / Opacity & Color / Base64 Edit Image dialog (replaced the old separate Export/Replace panels). |
 | `src/transformation.ts` | `runPythonTransformation()` (spawns the Python backend) and `instrumentXslt()` (injects `data-source-line`). |
 | `src/styleEdit.ts` | `applyInlineStyleEdit()` — locates the XSLT output tag at a given `data-source-line` and adds/updates/removes an inline `style` declaration (`width`/`height`/`font-weight`/`color`). Backs the edge-drag resize and Bold/Color toolbar features; edits are serialized to avoid a race where two near-simultaneous edits both read stale document offsets. |
+| `src/snippets.ts` | Loads the Markdown snippet file and registers the `xslt-viewer.showSnippets` command. |
 | `src/images.ts` | Base64 image scan/export/replace/jump for the preview's image sidebar. |
 | `src/navigation.ts` | `findAndJump()` — opens the XSLT doc and reveals a line/id/class match. |
 | `src/filePicker.ts` | XML↔XSLT pairing helpers (`pickWorkspaceFile`, `updateXmlStylesheetLink`). |
@@ -81,7 +82,7 @@ A second, independent flow is the **document formatter** (`formatter.ts`): a pur
 | Double-click-to-edit-text (inline contenteditable on literal text blocks) | **Reverted** — shipped 2026-08-12, fully rolled back same day over unresolved focus-stealing with click-to-jump; not in current code | n/a |
 | Embedded image manager: scan + single tabbed Edit dialog (Crop & Resize / Opacity & Color / Base64) | Done | `images.ts`, `editImagePanel.ts` (`getEditImagePanelHtml`) |
 | XML/XSLT formatter | Done | `formatter.ts` + `formatter-rules.md` |
-| XSLT snippet insertion | Done | `extension.ts`, `resources/snippets/` |
+| XSLT snippet insertion | Done | `snippets.ts`, `resources/snippets/` |
 | PDF export | Done | `extension.ts` (`exportPdf` command) |
 | First-run Python/`lxml` setup check | Done | `setup.ts` |
 | Inline base64-image hints in editor | Done | `base64Preview.ts` |
