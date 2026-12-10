@@ -16,7 +16,7 @@
 ---
 
 ## 1. Project Snapshot
-**XSLT Viewer** is a VS Code extension (published on the VS Code Marketplace and Open VSX as `inuris.xslt-viewer-vs`) that live-previews an XML file transformed through an XSLT stylesheet in a side panel, with click-to-jump navigation between the rendered output and the XSLT source, an embedded-image manager, and an XML/XSLT formatter. It's a port of an earlier "XSLT Viewer Cloud" web app (Flask + custom VFS/Monaco) onto VS Code's native editor/filesystem, keeping the same Python/`lxml` transformation backend. Stack: TypeScript (extension host, `src/*.ts`), Python + `lxml` (the actual XSLT transform, `resources/python/transform.py`), HTML/CSS/vanilla JS (the webview preview panel, generated as template strings from `src/webview.ts`). Current maturity: **actively published, in active feature development** (current version `2.2.35`, ~30+ prior published patch releases).
+**XSLT Viewer** is a VS Code extension (published on the VS Code Marketplace and Open VSX as `inuris.xslt-viewer-vs`) that live-previews an XML file transformed through an XSLT stylesheet in a side panel, with click-to-jump navigation between the rendered output and the XSLT source, an embedded-image manager, and an XML/XSLT formatter. It's a port of an earlier "XSLT Viewer Cloud" web app (Flask + custom VFS/Monaco) onto VS Code's native editor/filesystem, keeping the same Python/`lxml` transformation backend. Stack: TypeScript (extension host, `src/*.ts`), Python + `lxml` (the actual XSLT transform, `resources/python/transform.py`), HTML/CSS/vanilla JS (the webview preview panel, generated as template strings from `src/webviewShell.ts`, `src/editImagePanel.ts`, `src/previewIframe.ts`). Current maturity: **actively published, in active feature development** (current version `2.2.35`, ~30+ prior published patch releases).
 
 ## 2. Architecture
 Single-process VS Code extension, no build step beyond `tsc`. Everything lives in `extension.ts`'s `activate()` closure and a handful of focused modules it delegates to.
@@ -35,7 +35,7 @@ runPythonTransformation()        [transformation.ts]
   → stdin: {xmlContent, xsltContent} JSON, stdout: rendered HTML bytes
         │
         ▼
-wrapForIframe(html)               [webview.ts]
+wrapForIframe(html)               [previewIframe.ts]
   → injects click-to-jump / hover-tooltip / edge-drag-resize <script>
         │
         ▼
@@ -51,7 +51,9 @@ A second, independent flow is the **document formatter** (`formatter.ts`): a pur
 | Path | Purpose |
 |---|---|
 | `src/extension.ts` | `activate()` — wires every command, the webview panel, and all event listeners. Holds the extension's mutable state (`activeXml`, `activeXslt`, `currentPanel`, `previewLocked`, etc.) as closures. |
-| `src/webview.ts` | All webview HTML as template strings: `getWebviewShell()` (toolbar/path-bar/iframe shell, incl. Bold/Color toolbar buttons), `wrapForIframe()` (click-to-jump + hover tooltip + edge-drag-resize + Bold/Color toggle script injected into the *rendered preview* iframe), and `getEditImagePanelHtml()` (the tabbed Crop & Resize / Opacity & Color / Base64 Edit Image dialog — replaced the old separate Export/Replace panels). |
+| `src/webviewShell.ts` | `getWebviewShell()`: toolbar/path-bar/iframe shell HTML as a template string, incl. Bold/Color toolbar buttons. |
+| `src/previewIframe.ts` | `wrapForIframe()`: click-to-jump + hover tooltip + edge-drag-resize + Bold/Color toggle script injected into the *rendered preview* iframe. |
+| `src/editImagePanel.ts` | `getEditImagePanelHtml()`: the tabbed Crop & Resize / Opacity & Color / Base64 Edit Image dialog (replaced the old separate Export/Replace panels). |
 | `src/transformation.ts` | `runPythonTransformation()` (spawns the Python backend) and `instrumentXslt()` (injects `data-source-line`). |
 | `src/styleEdit.ts` | `applyInlineStyleEdit()` — locates the XSLT output tag at a given `data-source-line` and adds/updates/removes an inline `style` declaration (`width`/`height`/`font-weight`/`color`). Backs the edge-drag resize and Bold/Color toolbar features; edits are serialized to avoid a race where two near-simultaneous edits both read stale document offsets. |
 | `src/images.ts` | Base64 image scan/export/replace/jump for the preview's image sidebar. |
@@ -70,14 +72,14 @@ A second, independent flow is the **document formatter** (`formatter.ts`): a pur
 
 | Feature | Status | Location / Notes |
 |---|---|---|
-| Live XSLT preview panel | Done | `extension.ts`, `webview.ts`, `transform.py` |
-| Click-to-jump (preview → XSLT source) + reverse cursor sync | Done | `navigation.ts`, `extension.ts`, `webview.ts` |
-| Preview Lock toggle (stop auto re-pairing on file open) | Done | `extension.ts` (`previewLocked`), toolbar in `webview.ts` |
-| Hover tooltip: CSS selector + `W × H` dimensions | Done | `webview.ts` (`wrapForIframe`) |
-| W/H edge-drag resize (Photoshop-style border drag) | Done | `webview.ts`, `styleEdit.ts` |
-| Bold (B) / Text Color (A) toolbar buttons — act on last-clicked preview element | Done | `webview.ts` (`toggleBold`, `openColorPicker`), `styleEdit.ts` |
+| Live XSLT preview panel | Done | `extension.ts`, `webviewShell.ts`, `previewIframe.ts`, `transform.py` |
+| Click-to-jump (preview → XSLT source) + reverse cursor sync | Done | `navigation.ts`, `extension.ts`, `previewIframe.ts` |
+| Preview Lock toggle (stop auto re-pairing on file open) | Done | `extension.ts` (`previewLocked`), toolbar in `webviewShell.ts` |
+| Hover tooltip: CSS selector + `W × H` dimensions | Done | `previewIframe.ts` (`wrapForIframe`) |
+| W/H edge-drag resize (Photoshop-style border drag) | Done | `previewIframe.ts`, `styleEdit.ts` |
+| Bold (B) / Text Color (A) toolbar buttons — act on last-clicked preview element | Done | `webviewShell.ts`, `previewIframe.ts` (`toggleBold`, `openColorPicker`), `styleEdit.ts` |
 | Double-click-to-edit-text (inline contenteditable on literal text blocks) | **Reverted** — shipped 2026-08-12, fully rolled back same day over unresolved focus-stealing with click-to-jump; not in current code | n/a |
-| Embedded image manager: scan + single tabbed Edit dialog (Crop & Resize / Opacity & Color / Base64) | Done | `images.ts`, `webview.ts` (`getEditImagePanelHtml`) |
+| Embedded image manager: scan + single tabbed Edit dialog (Crop & Resize / Opacity & Color / Base64) | Done | `images.ts`, `editImagePanel.ts` (`getEditImagePanelHtml`) |
 | XML/XSLT formatter | Done | `formatter.ts` + `formatter-rules.md` |
 | XSLT snippet insertion | Done | `extension.ts`, `resources/snippets/` |
 | PDF export | Done | `extension.ts` (`exportPdf` command) |
@@ -86,12 +88,12 @@ A second, independent flow is the **document formatter** (`formatter.ts`): a pur
 | Automated test suite | **Not started** | `package.json`'s `test` script points at `out/test/runTest.js`, but no `src/test/` exists — `npm test` will fail if run today |
 
 ## 5. Conventions & Patterns
-- **`data-source-line` is the load-bearing contract.** `instrumentXslt()` (transformation.ts) burns the line numbers in, the click/hover/edge-drag script in `wrapForIframe()` (webview.ts) only reads them back, and the tag-locator in `styleEdit.ts` maps them to source tags. `instrumentXslt()` and `styleEdit.ts` share one tag regex, `XSLT_OUTPUT_TAG_PATTERN` (transformation.ts), and must keep the same line-counting logic, or the mapping silently drifts.
+- **`data-source-line` is the load-bearing contract.** `instrumentXslt()` (transformation.ts) burns the line numbers in, the click/hover/edge-drag script in `wrapForIframe()` (previewIframe.ts) only reads them back, and the tag-locator in `styleEdit.ts` maps them to source tags. `instrumentXslt()` and `styleEdit.ts` share one tag regex, `XSLT_OUTPUT_TAG_PATTERN` (transformation.ts), and must keep the same line-counting logic, or the mapping silently drifts.
 - **Multi-tool AI-agent instructions already exist and are actively used:** `AI_CONTEXT.md` (self-updating index, `alwaysApply` rule in its own header), `.cursor/rules/*.mdc` (Cursor, `alwaysApply: true`), `.github/copilot-instructions.md`, `.vscode/instructions/*.md`. All of them explicitly say "update `AI_CONTEXT.md`" whenever behavior changes — keep doing that; this file doesn't replace that protocol.
 - **Agent operating principles** (from `.github/copilot-instructions.md`, worth following generally): think before coding and state assumptions when ambiguous; implement the minimum that solves the request, no speculative abstractions; touch only lines related to the request (no drive-by refactors); define concrete success criteria and validate (build/compile-check at minimum) before calling something done.
 - **Versioning:** every release just increments the patch digit (`2.2.x`) regardless of whether the change is a feature or a fix — there's no historical use of minor/major bumps.
 - **`publish-app.bat` reads the version from the *first* `## x.y.z` heading in `CHANGELOG.md`** and syncs `package.json` to match before publishing — always add the CHANGELOG entry (newest on top) before/alongside the version bump.
-- Webview code is plain vanilla JS inside TS template-literal strings (`src/webview.ts`) — not compiled/type-checked by `tsc`. Verify it by extracting the `<script>` bodies and running `node --check` on them (and ideally a jsdom smoke test for anything stateful) after edits, since a template-literal typo is otherwise invisible to `tsc --noEmit`.
+- Webview code is plain vanilla JS inside TS template-literal strings (`src/webviewShell.ts`, `src/editImagePanel.ts`, `src/previewIframe.ts`) — not compiled/type-checked by `tsc`. Verify it by extracting the `<script>` bodies and running `node --check` on them (and ideally a jsdom smoke test for anything stateful) after edits, since a template-literal typo is otherwise invisible to `tsc --noEmit`.
 - Line-ending care: this project is authored on Windows; a whole-file diff where the byte-size delta equals the line count is almost always CRLF/LF noise, not a real change.
 
 ## 6. Setup / Run / Build

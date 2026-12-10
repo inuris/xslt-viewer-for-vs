@@ -4,7 +4,7 @@ import { XSLT_OUTPUT_TAG_PATTERN as TAG_PATTERN } from './transformation';
 /**
  * Locate and patch a literal output tag's inline `style` (width/height/font-weight) in
  * the XSLT source, driven by the preview's `data-source-line` (see transformation.ts ->
- * instrumentXslt). Used by the Preview Pane's W/H edge-drag and Bold toggle (webview.ts).
+ * instrumentXslt). Used by the Preview Pane's W/H edge-drag and Bold toggle (previewIframe.ts).
  */
 
 interface TagMatch {
