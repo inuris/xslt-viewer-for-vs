@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 
-const BASE64_IMAGE_REGEX = /data:image\/(?:png|jpg|jpeg|gif|svg\+xml|webp);base64,([^"'\)\s]+)/g;
+/** Base64 data-URI image matcher, shared with base64Preview.ts. Clone with `new RegExp(BASE64_IMAGE_REGEX.source, 'g')`. */
+export const BASE64_IMAGE_REGEX = /data:image\/(?:png|jpg|jpeg|gif|svg\+xml|webp);base64,([^"'\)\s]+)/g;
 
 export interface ImageInfo {
     fullMatch: string;

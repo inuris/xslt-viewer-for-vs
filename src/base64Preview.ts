@@ -6,9 +6,7 @@
  */
 
 import * as vscode from 'vscode';
-import { handleSaveImage } from './images';
-
-const BASE64_IMAGE_REGEX = /data:image\/(?:png|jpg|jpeg|gif|svg\+xml|webp);base64,([^"'\)\s]+)/g;
+import { handleSaveImage, BASE64_IMAGE_REGEX } from './images';
 
 // Store hover data by lightweight id so we don't embed huge base64 payloads into command links.
 const hoverImageStore = new Map<string, Base64Match>();
