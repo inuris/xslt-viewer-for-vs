@@ -19,6 +19,7 @@
 - **`filePicker.ts`**: `pickWorkspaceFile()`, `updateXmlStylesheetLink()` — file picker and XML `<?xml-stylesheet href="...">` updates.
 - **`navigation.ts`**: `findAndJump()`, `showRange()` — click-to-jump from preview to XSLT source.
 - **`webviewShell.ts`**, **`editImagePanel.ts`**, **`previewIframe.ts`**: `getWebviewShell(initialZoom)`, `getEditImagePanelHtml()`, `wrapForIframe()` — preview panel HTML (toolbar, zoom, path bar, image sidebar), the combined Edit Image dialog, and iframe click/hover script injection. `initialZoom` comes from the `xslt-viewer.previewZoom` setting.
+- **`editImageController.ts`**: `openEditImagePanel()` — creates/reuses the Edit Image webview panel and handles its messages (pick file, save, preview, apply, delete, cancel); the preview panel and refresh are injected by `extension.ts`.
 - **`snippets.ts`**: `registerSnippetsCommand()` — loads the Markdown snippet file and registers `xslt-viewer.showSnippets`.
 - **`formatter.ts`**: `formatXml()` — pure TypeScript XML/XSLT formatter registered as a VS Code document formatting provider for `xml` and `xsl` languages.
 - **`setup.ts`**: `checkDependencies()` / `showSetupForced()` — probes Python and lxml availability; opens a setup guide webview panel (`getSetupHtml`) if either is missing or when forced. Panel shows status badges, platform-specific install instructions, copy buttons, a "Check Again" action, a link to the `pythonPath` setting, and a collapsible **Diagnostic Log** showing the raw probe output for each command.

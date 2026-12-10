@@ -54,6 +54,7 @@ A second, independent flow is the **document formatter** (`formatter.ts`): a pur
 | `src/webviewShell.ts` | `getWebviewShell()`: toolbar/path-bar/iframe shell HTML as a template string, incl. Bold/Color toolbar buttons. |
 | `src/previewIframe.ts` | `wrapForIframe()`: click-to-jump + hover tooltip + edge-drag-resize + Bold/Color toggle script injected into the *rendered preview* iframe. |
 | `src/editImagePanel.ts` | `getEditImagePanelHtml()`: the tabbed Crop & Resize / Opacity & Color / Base64 Edit Image dialog (replaced the old separate Export/Replace panels). |
+| `src/editImageController.ts` | `openEditImagePanel()`: creates/reuses the Edit Image webview panel and handles its messages; preview panel and refresh are injected by `extension.ts`. |
 | `src/transformation.ts` | `runPythonTransformation()` (spawns the Python backend) and `instrumentXslt()` (injects `data-source-line`). |
 | `src/styleEdit.ts` | `applyInlineStyleEdit()` — locates the XSLT output tag at a given `data-source-line` and adds/updates/removes an inline `style` declaration (`width`/`height`/`font-weight`/`color`). Backs the edge-drag resize and Bold/Color toolbar features; edits are serialized to avoid a race where two near-simultaneous edits both read stale document offsets. |
 | `src/snippets.ts` | Loads the Markdown snippet file and registers the `xslt-viewer.showSnippets` command. |

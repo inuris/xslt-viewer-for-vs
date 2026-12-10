@@ -3,11 +3,11 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { runPythonTransformation, instrumentXslt } from './transformation';
-import { scanImages, handleSaveImage, applyReplaceImage, handleJumpToImage, type ImageInfo } from './images';
+import { scanImages, handleJumpToImage } from './images';
 import { pickWorkspaceFile, updateXmlStylesheetLink } from './filePicker';
 import { findAndJump } from './navigation';
 import { getWebviewShell } from './webviewShell';
-import { getEditImagePanelHtml } from './editImagePanel';
+import { openEditImagePanel } from './editImageController';
 import { wrapForIframe } from './previewIframe';
 import { formatXml } from './formatter';
 import { checkDependencies, showSetupForced } from './setup';
@@ -86,8 +86,6 @@ export function activate(context: vscode.ExtensionContext) {
     registerSnippetsCommand(context);
 
     let currentPanel: vscode.WebviewPanel | undefined = undefined;
-    let editPanel: vscode.WebviewPanel | undefined = undefined;
-    let editPendingInit: { range: ImageInfo['range']; currentImageDataUri: string } | null = null;
     let activeXml: vscode.TextDocument | undefined;
     let activeXslt: vscode.TextDocument | undefined;
     let updateTimeout: NodeJS.Timeout | undefined;
@@ -317,86 +315,14 @@ export function activate(context: vscode.ExtensionContext) {
                         vscode.commands.executeCommand('xslt-viewer.exportPdfPrint');
                         break;
                     case 'editImage':
-                        editPendingInit = {
-                            range: message.range,
-                            currentImageDataUri: message.fullMatch || '',
-                        };
-                        if (!editPanel) {
-                            editPanel = vscode.window.createWebviewPanel(
-                                'xsltEditImage',
-                                'Edit Image',
-                                vscode.ViewColumn.One,
-                                { enableScripts: true }
-                            );
-                            editPanel.iconPath = {
-                                light: vscode.Uri.joinPath(context.extensionUri, 'resources', 'icons', 'edit-image-light.svg'),
-                                dark: vscode.Uri.joinPath(context.extensionUri, 'resources', 'icons', 'edit-image-dark.svg'),
-                            };
-                            editPanel.onDidDispose(() => {
-                                if (currentPanel) {
-                                    currentPanel.webview.postMessage({ command: 'previewResetImage' });
-                                }
-                                editPanel = undefined;
-                                editPendingInit = null;
-                            }, null, context.subscriptions);
-                            editPanel.webview.onDidReceiveMessage(async (msg: { command: string; dataUri?: string; oldDataUri?: string; range?: ImageInfo['range']; base64?: string; mime?: string }) => {
-                                if (!editPanel) return;
-                                if (msg.command === 'editImageReady' && editPendingInit) {
-                                    editPanel.webview.postMessage({
-                                        command: 'init',
-                                        range: editPendingInit.range,
-                                        currentImageDataUri: editPendingInit.currentImageDataUri,
-                                    });
-                                    editPendingInit = null;
-                                }
-                                if (msg.command === 'editImagePickFile') {
-                                    const uris = await vscode.window.showOpenDialog({
-                                        filters: { Images: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'] },
-                                    });
-                                    if (uris?.[0]) {
-                                        const buf = fs.readFileSync(uris[0].fsPath);
-                                        const b64 = buf.toString('base64');
-                                        const ext = path.extname(uris[0].fsPath).toLowerCase();
-                                        const mime = ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.gif' ? 'image/gif' : ext === '.svg' ? 'image/svg+xml' : ext === '.webp' ? 'image/webp' : 'image/png';
-                                        editPanel.webview.postMessage({
-                                            command: 'editImageFileData',
-                                            dataUri: `data:${mime};base64,${b64}`,
-                                        });
-                                    }
-                                }
-                                if (msg.command === 'editImageSave' && msg.base64 && msg.mime) {
-                                    await handleSaveImage(msg.base64, msg.mime);
-                                }
-                                if (msg.command === 'editImagePreview' && msg.dataUri && msg.oldDataUri && currentPanel) {
-                                    currentPanel.webview.postMessage({
-                                        command: 'previewReplaceImage',
-                                        oldDataUri: msg.oldDataUri,
-                                        previewDataUri: msg.dataUri,
-                                    });
-                                }
-                                if (msg.command === 'editImagePreviewReset' && currentPanel) {
-                                    currentPanel.webview.postMessage({ command: 'previewResetImage' });
-                                }
-                                if (msg.command === 'editImageApply' && msg.range && msg.dataUri) {
-                                    await applyReplaceImage(msg.range, msg.dataUri);
-                                    editPanel.dispose();
-                                    if (currentPanel && activeXml && activeXslt) runUpdate();
-                                }
-                                if (msg.command === 'editImageDelete' && msg.range) {
-                                    await applyReplaceImage(msg.range, '');
-                                    editPanel.dispose();
-                                    if (currentPanel && activeXml && activeXslt) runUpdate();
-                                }
-                                if (msg.command === 'editImageCancel') {
-                                    if (currentPanel) {
-                                        currentPanel.webview.postMessage({ command: 'previewResetImage' });
-                                    }
-                                    editPanel.dispose();
-                                }
-                            }, undefined, context.subscriptions);
-                        }
-                        editPanel.webview.html = getEditImagePanelHtml(Date.now());
-                        editPanel.reveal(vscode.ViewColumn.One);
+                        openEditImagePanel(
+                            context,
+                            { range: message.range, currentImageDataUri: message.fullMatch || '' },
+                            {
+                                getPreviewPanel: () => currentPanel,
+                                refreshPreview: () => { if (currentPanel && activeXml && activeXslt) runUpdate(); },
+                            }
+                        );
                         break;
                     case 'jumpToImage':
                         await handleJumpToImage(message.range);
