@@ -4,3 +4,4 @@ node_modules
 *.vsix
 publish-env.bat
 test
+.claude/settings.local.json
