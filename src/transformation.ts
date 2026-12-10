@@ -20,8 +20,12 @@ export function runPythonTransformation(
         let stdout = '';
         let stderr = '';
 
-        proc.stdout.on('data', d => (stdout += d.toString()));
-        proc.stderr.on('data', d => (stderr += d.toString()));
+        // Decode as a stream: calling toString() on each chunk breaks multi-byte UTF-8
+        // characters (e.g. Vietnamese text) that are split across chunk boundaries.
+        proc.stdout.setEncoding('utf8');
+        proc.stderr.setEncoding('utf8');
+        proc.stdout.on('data', (d: string) => (stdout += d));
+        proc.stderr.on('data', (d: string) => (stderr += d));
 
         proc.on('close', code => {
             if (code !== 0) reject(new Error(stderr || stdout));
