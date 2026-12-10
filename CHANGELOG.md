@@ -2,6 +2,12 @@
 
 All notable changes to this extension will be documented in this file.
 
+## Unreleased
+
+### Changed
+- **Publishing**: New versions are published to the VS Code Marketplace and Open VSX automatically.
+- **Extension package**: Repository-only files are no longer included in the installed extension.
+
 ## 2.3.0
 
 ### Changed
